@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Grouped List with Drag & Drop</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #1a1a2e;
+      color: #eee;
+      padding: 20px;
+      min-height: 100vh;
+    }
+
+    h1 {
+      text-align: center;
+      margin-bottom: 10px;
+    }
+
+    .instructions {
+      text-align: center;
+      color: #888;
+      margin-bottom: 20px;
+      font-size: 14px;
+    }
+
+    .container {
+      max-width: 600px;
+      margin: 0 auto;
+    }
+
+    .list {
+      background: #16213e;
+      border-radius: 12px;
+      padding: 16px;
+      min-height: 100px;
+    }
+
+    .item, .group {
+      margin: 8px 0;
+      border-radius: 8px;
+      transition: transform 0.15s, box-shadow 0.15s;
+    }
+
+    .item {
+      background: #0f3460;
+      padding: 12px 16px;
+      cursor: grab;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .item:hover {
+      background: #1a4a7a;
+    }
+
+    .item.dragging {
+      opacity: 0.5;
+      cursor: grabbing;
+    }
+
+    .item .drag-handle {
+      color: #666;
+      font-size: 18px;
+    }
+
+    .group {
+      background: #1e3a5f;
+      border: 2px dashed #3a6ea5;
+      padding: 12px;
+    }
+
+    .group-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid #3a6ea5;
+    }
+
+    .group-title {
+      font-weight: 600;
+      color: #7ec8e3;
+      font-size: 14px;
+    }
+
+    .group-actions button {
+      background: transparent;
+      border: none;
+      color: #888;
+      cursor: pointer;
+      padding: 4px 8px;
+      font-size: 12px;
+      border-radius: 4px;
+    }
+
+    .group-actions button:hover {
+      background: #0f3460;
+      color: #fff;
+    }
+
+    .group-content {
+      min-height: 40px;
+      padding: 4px;
+      border-radius: 6px;
+      transition: background 0.2s;
+    }
+
+    .group-content.drag-over {
+      background: rgba(126, 200, 227, 0.1);
+    }
+
+    .group .item {
+      background: #0a2647;
+    }
+
+    .group .group {
+      background: #253a5e;
+      border-color: #4a7eb5;
+    }
+
+    .drop-zone {
+      height: 4px;
+      margin: 4px 0;
+      border-radius: 2px;
+      transition: all 0.2s;
+    }
+
+    .drop-zone.active {
+      height: 40px;
+      background: rgba(126, 200, 227, 0.2);
+      border: 2px dashed #7ec8e3;
+    }
+
+    .drop-zone.drag-over {
+      background: rgba(126, 200, 227, 0.4);
+    }
+
+    .toolbar {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .toolbar button {
+      background: #e94560;
+      color: white;
+      border: none;
+      padding: 10px 20px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 14px;
+      transition: background 0.2s;
+    }
+
+    .toolbar button:hover {
+      background: #ff6b6b;
+    }
+
+    .toolbar button.secondary {
+      background: #3a6ea5;
+    }
+
+    .toolbar button.secondary:hover {
+      background: #4a8ec5;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>📦 Grouped List</h1>
+    <p class="instructions">
+      Drag items onto each other to group • Drag to reorder • Drag out to ungroup
+    </p>
+
+    <div class="toolbar">
+      <button onclick="addItem()">+ Add Item</button>
+      <button class="secondary" onclick="addGroup()">+ Add Group</button>
+    </div>
+
+    <div class="list" id="list"></div>
+  </div>
+
+  <script>
+    let itemCounter = 0;
+    let groupCounter = 0;
+    let draggedElement = null;
+
+    // Initialize with sample data
+    function init() {
+      const list = document.getElementById('list');
+      for (let i = 0; i < 5; i++) {
+        list.appendChild(createItem(`Item ${++itemCounter}`));
+      }
+      updateDropZones();
+    }
+
+    function createItem(text) {
+      const item = document.createElement('div');
+      item.className = 'item';
+      item.draggable = true;
+      item.dataset.type = 'item';
+      item.innerHTML = `
+        <span class="drag-handle">⠿</span>
+        <span class="item-text">${text}</span>
+      `;
+
+      item.addEventListener('dragstart', handleDragStart);
+      item.addEventListener('dragend', handleDragEnd);
+      item.addEventListener('dragover', handleItemDragOver);
+      item.addEventListener('dragleave', handleItemDragLeave);
+      item.addEventListener('drop', handleItemDrop);
+
+      return item;
+    }
+
+    function createGroup(title) {
+      const group = document.createElement('div');
+      group.className = 'group';
+      group.dataset.type = 'group';
+      group.draggable = true;
+
+      group.innerHTML = `
+        <div class="group-header">
+          <span class="group-title">${title}</span>
+          <div class="group-actions">
+            <button onclick="ungroupAll(this)">Ungroup All</button>
+          </div>
+        </div>
+        <div class="group-content"></div>
+      `;
+
+      const header = group.querySelector('.group-header');
+      header.addEventListener('mousedown', () => group.draggable = true);
+
+      const content = group.querySelector('.group-content');
+      content.addEventListener('mousedown', (e) => {
+        if (e.target === content) group.draggable = true;
+        else group.draggable = false;
+      });
+
+      group.addEventListener('dragstart', handleDragStart);
+      group.addEventListener('dragend', handleDragEnd);
+
+      content.addEventListener('dragover', handleGroupDragOver);
+      content.addEventListener('dragleave', handleGroupDragLeave);
+      content.addEventListener('drop', handleGroupDrop);
+
+      return group;
+    }
+
+    function handleDragStart(e) {
+      draggedElement = this;
+      this.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+
+      document.querySelectorAll('.drop-zone').forEach(zone => {
+        zone.classList.add('active');
+      });
+    }
+
+    function handleDragEnd(e) {
+      this.classList.remove('dragging');
+      draggedElement = null;
+
+      document.querySelectorAll('.drop-zone').forEach(zone => {
+        zone.classList.remove('active', 'drag-over');
+      });
+      document.querySelectorAll('.group-content').forEach(content => {
+        content.classList.remove('drag-over');
+      });
+
+      cleanupEmptyGroups();
+      updateDropZones();
+    }
+
+    function handleItemDragOver(e) {
+      e.preventDefault();
+      if (draggedElement && draggedElement !== this) {
+        this.style.boxShadow = '0 0 0 2px #7ec8e3';
+      }
+    }
+
+    function handleItemDragLeave(e) {
+      this.style.boxShadow = '';
+    }
+
+    function handleItemDrop(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      this.style.boxShadow = '';
+
+      if (!draggedElement || draggedElement === this) return;
+      if (this.contains(draggedElement)) return;
+
+      // Create a new group with both items
+      const group = createGroup(`Group ${++groupCounter}`);
+      const content = group.querySelector('.group-content');
+
+      this.parentNode.insertBefore(group, this);
+      content.appendChild(this);
+      content.appendChild(draggedElement);
+
+      updateDropZones();
+    }
+
+    function handleGroupDragOver(e) {
+      e.preventDefault();
+      if (draggedElement && !this.contains(draggedElement)) {
+        this.classList.add('drag-over');
+      }
+    }
+
+    function handleGroupDragLeave(e) {
+      if (!this.contains(e.relatedTarget)) {
+        this.classList.remove('drag-over');
+      }
+    }
+
+    function handleGroupDrop(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      this.classList.remove('drag-over');
+
+      if (!draggedElement) return;
+      if (this.contains(draggedElement)) return;
+      if (draggedElement.contains(this.parentNode)) return;
+
+      this.appendChild(draggedElement);
+      updateDropZones();
+    }
+
+    function handleDropZoneDragOver(e) {
+      e.preventDefault();
+      this.classList.add('drag-over');
+    }
+
+    function handleDropZoneDragLeave(e) {
+      this.classList.remove('drag-over');
+    }
+
+    function handleDropZoneDrop(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      this.classList.remove('drag-over');
+
+      if (!draggedElement) return;
+
+      const parent = this.parentNode;
+      parent.insertBefore(draggedElement, this.nextSibling);
+
+      updateDropZones();
+    }
+
+    function updateDropZones() {
+      // Remove existing drop zones
+      document.querySelectorAll('.drop-zone').forEach(zone => zone.remove());
+
+      // Add drop zones in main list
+      addDropZonesToContainer(document.getElementById('list'));
+
+      // Add drop zones in each group
+      document.querySelectorAll('.group-content').forEach(content => {
+        addDropZonesToContainer(content);
+      });
+    }
+
+    function addDropZonesToContainer(container) {
+      const children = Array.from(container.children).filter(
+        child => !child.classList.contains('drop-zone')
+      );
+
+      // Add zone at the beginning
+      const firstZone = createDropZone();
+      container.insertBefore(firstZone, container.firstChild);
+
+      // Add zone after each child
+      children.forEach(child => {
+        const zone = createDropZone();
+        child.after(zone);
+      });
+    }
+
+    function createDropZone() {
+      const zone = document.createElement('div');
+      zone.className = 'drop-zone';
+      zone.addEventListener('dragover', handleDropZoneDragOver);
+      zone.addEventListener('dragleave', handleDropZoneDragLeave);
+      zone.addEventListener('drop', handleDropZoneDrop);
+      return zone;
+    }
+
+    function cleanupEmptyGroups() {
+      document.querySelectorAll('.group').forEach(group => {
+        const content = group.querySelector('.group-content');
+        const items = content.querySelectorAll('.item, .group');
+        if (items.length === 0) {
+          group.remove();
+        }
+      });
+    }
+
+    function ungroupAll(button) {
+      const group = button.closest('.group');
+      const content = group.querySelector('.group-content');
+      const items = Array.from(content.children).filter(
+        child => !child.classList.contains('drop-zone')
+      );
+
+      items.forEach(item => {
+        group.parentNode.insertBefore(item, group);
+      });
+
+      group.remove();
+      updateDropZones();
+    }
+
+    function addItem() {
+      const list = document.getElementById('list');
+      const item = createItem(`Item ${++itemCounter}`);
+      list.appendChild(item);
+      updateDropZones();
+    }
+
+    function addGroup() {
+      const list = document.getElementById('list');
+      const group = createGroup(`Group ${++groupCounter}`);
+      list.appendChild(group);
+      updateDropZones();
+    }
+
+    init();
+  </script>
+</body>
+</html>

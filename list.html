@@ -1,0 +1,1020 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Tab Viewer</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        font-family: system-ui, -apple-system, sans-serif;
+        background: #1a1a2e;
+        color: #eee;
+        padding: 20px;
+        min-height: 100vh;
+        user-select: none;
+      }
+
+      h1 {
+        text-align: center;
+        margin-bottom: 10px;
+      }
+
+      .instructions {
+        text-align: center;
+        color: #888;
+        margin-bottom: 20px;
+        font-size: 14px;
+      }
+
+      .container {
+        max-width: 700px;
+        margin: 0 auto;
+      }
+
+      .upload-area {
+        background: #16213e;
+        border: 2px dashed #3a6ea5;
+        border-radius: 12px;
+        padding: 40px;
+        text-align: center;
+        margin-bottom: 20px;
+        cursor: pointer;
+        transition: background 0.2s, border-color 0.2s;
+      }
+
+      .upload-area:hover,
+      .upload-area.drag-over {
+        background: #1e3a5f;
+        border-color: #7ec8e3;
+      }
+
+      .upload-area input {
+        display: none;
+      }
+
+      .upload-area .icon {
+        font-size: 48px;
+        margin-bottom: 10px;
+      }
+
+      .list {
+        background: #16213e;
+        border-radius: 12px;
+        padding: 16px;
+        min-height: 100px;
+        display: none;
+      }
+
+      .list.visible {
+        display: block;
+      }
+
+      .item,
+      .group {
+        margin: 4px 0;
+        border-radius: 8px;
+        transition: transform 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease,
+          background 0.15s ease;
+      }
+
+      .item {
+        background: #0f3460;
+        padding: 12px 16px;
+        cursor: grab;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .item:hover {
+        background: #1a4a7a;
+      }
+
+      .item.dragging {
+        opacity: 0.5;
+        cursor: grabbing;
+      }
+
+      .item .drag-handle {
+        color: #666;
+        font-size: 18px;
+      }
+
+      .item .favicon {
+        width: 16px;
+        height: 16px;
+        flex-shrink: 0;
+      }
+
+      .item .item-text {
+        flex: 1;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .item .item-link {
+        color: #7ec8e3;
+        text-decoration: none;
+        font-size: 12px;
+        opacity: 0;
+        transition: opacity 0.2s;
+      }
+
+      .item:hover .item-link {
+        opacity: 1;
+      }
+
+      .item.selected,
+      .group.selected {
+        background: #1a5a9a;
+        box-shadow: 0 0 0 2px #7ec8e3, inset 0 0 0 1px rgba(126, 200, 227, 0.3);
+      }
+
+      .item.selected:hover {
+        background: #1e6ab0;
+      }
+
+      .group.selected {
+        border-color: #7ec8e3;
+        background: #1a4a7a;
+      }
+
+      .group.selected > .group-header {
+        background: rgba(126, 200, 227, 0.1);
+      }
+
+      .selection-info {
+        position: fixed;
+        bottom: 20px;
+        right: 20px;
+        background: #e94560;
+        color: white;
+        padding: 10px 16px;
+        border-radius: 8px;
+        font-size: 14px;
+        font-weight: 600;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+        display: none;
+        z-index: 100;
+      }
+
+      .selection-info.visible {
+        display: block;
+        animation: fadeIn 0.2s ease;
+      }
+
+      @keyframes fadeIn {
+        from {
+          opacity: 0;
+          transform: translateY(10px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      .item.dropped,
+      .group.dropped {
+        animation: dropBounce 0.3s ease;
+      }
+
+      @keyframes dropBounce {
+        0% {
+          transform: scale(1.05);
+          box-shadow: 0 8px 20px rgba(126, 200, 227, 0.4);
+        }
+        50% {
+          transform: scale(0.98);
+        }
+        100% {
+          transform: scale(1);
+          box-shadow: none;
+        }
+      }
+
+      .item.grouped,
+      .group.grouped {
+        animation: fadeSlideIn 0.25s ease;
+      }
+
+      @keyframes fadeSlideIn {
+        0% {
+          opacity: 0;
+          transform: translateY(-10px);
+        }
+        100% {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      .group {
+        background: #1e3a5f;
+        border: 2px dashed #3a6ea5;
+        padding: 12px;
+      }
+
+      .group.dragging {
+        opacity: 0.5;
+      }
+
+      .group-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 8px;
+        padding-bottom: 8px;
+        border-bottom: 1px solid #3a6ea5;
+        cursor: grab;
+        border-radius: 4px;
+        transition: background 0.15s ease;
+      }
+
+      .group-title {
+        font-weight: 600;
+        color: #7ec8e3;
+        font-size: 14px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .group-title .tab-count {
+        background: #3a6ea5;
+        padding: 2px 8px;
+        border-radius: 10px;
+        font-size: 12px;
+        color: #eee;
+      }
+
+      .group-actions button {
+        background: transparent;
+        border: none;
+        color: #888;
+        cursor: pointer;
+        padding: 4px 8px;
+        font-size: 12px;
+        border-radius: 4px;
+      }
+
+      .group-actions button:hover {
+        background: #0f3460;
+        color: #fff;
+      }
+
+      .group-content {
+        min-height: 40px;
+        padding: 4px;
+        border-radius: 6px;
+        transition: background 0.2s;
+      }
+
+      .group-content.drag-over {
+        background: rgba(126, 200, 227, 0.15);
+      }
+
+      .group .item {
+        background: #0a2647;
+      }
+
+      .group .item.selected {
+        background: #1a5a9a;
+      }
+
+      .group .group {
+        background: #253a5e;
+        border-color: #4a7eb5;
+      }
+
+      .drop-zone {
+        height: 4px;
+        margin: 2px 0;
+        border-radius: 2px;
+        transition: height 0.15s ease, background 0.15s ease, margin 0.15s ease;
+      }
+
+      .drop-zone.active {
+        height: 12px;
+        margin: 4px 0;
+        background: rgba(126, 200, 227, 0.2);
+        border-radius: 4px;
+      }
+
+      .drop-zone.drag-over {
+        height: 28px;
+        margin: 6px 0;
+        background: rgba(126, 200, 227, 0.4);
+        border: 2px dashed #7ec8e3;
+      }
+
+      .toolbar {
+        display: flex;
+        gap: 10px;
+        margin-bottom: 16px;
+        flex-wrap: wrap;
+      }
+
+      .toolbar button {
+        background: #e94560;
+        color: white;
+        border: none;
+        padding: 10px 20px;
+        border-radius: 8px;
+        cursor: pointer;
+        font-size: 14px;
+        transition: background 0.2s;
+      }
+
+      .toolbar button:hover {
+        background: #ff6b6b;
+      }
+
+      .toolbar button.secondary {
+        background: #3a6ea5;
+      }
+
+      .toolbar button.secondary:hover {
+        background: #4a8ec5;
+      }
+
+      .toolbar button:disabled {
+        background: #444;
+        cursor: not-allowed;
+        opacity: 0.6;
+      }
+
+      .item.dragging.multi-drag::after,
+      .group.dragging.multi-drag::after {
+        content: attr(data-drag-count);
+        position: absolute;
+        top: -8px;
+        right: -8px;
+        background: #e94560;
+        color: white;
+        font-size: 12px;
+        font-weight: bold;
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+      }
+
+      .item.dragging,
+      .group.dragging {
+        position: relative;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <h1>🗂️ Tab Viewer</h1>
+      <p class="instructions">
+        <strong>Drag:</strong> Reorder & group •
+        <strong>Ctrl+Click:</strong> Toggle select •
+        <strong>Shift+Click:</strong> Range select •
+        <strong>Esc:</strong> Clear selection
+      </p>
+
+      <div class="upload-area" id="uploadArea">
+        <div class="icon">📁</div>
+        <div>Drop JSON file here or click to upload</div>
+        <input type="file" id="fileInput" accept=".json" />
+      </div>
+
+      <div class="toolbar" id="toolbar" style="display: none">
+        <button class="secondary" onclick="groupSelected()" id="groupSelectedBtn" disabled>
+          Group Selected
+        </button>
+        <button class="secondary" onclick="clearSelection()" id="clearSelectionBtn" disabled>
+          Clear Selection
+        </button>
+        <button class="secondary" onclick="resetUpload()">Upload New File</button>
+      </div>
+
+      <div class="list" id="list"></div>
+    </div>
+
+    <div class="selection-info" id="selectionInfo"></div>
+
+    <script>
+      let groupCounter = 0;
+      let draggedElement = null;
+      let draggedItems = [];
+
+      let selectedItems = new Set();
+      let lastClickedItem = null;
+
+      function init() {
+        const uploadArea = document.getElementById("uploadArea");
+        const fileInput = document.getElementById("fileInput");
+
+        uploadArea.addEventListener("click", () => fileInput.click());
+        uploadArea.addEventListener("dragover", (e) => {
+          e.preventDefault();
+          uploadArea.classList.add("drag-over");
+        });
+        uploadArea.addEventListener("dragleave", () => {
+          uploadArea.classList.remove("drag-over");
+        });
+        uploadArea.addEventListener("drop", (e) => {
+          e.preventDefault();
+          uploadArea.classList.remove("drag-over");
+          const file = e.dataTransfer.files[0];
+          if (file) handleFile(file);
+        });
+
+        fileInput.addEventListener("change", (e) => {
+          const file = e.target.files[0];
+          if (file) handleFile(file);
+        });
+
+        document.addEventListener("keydown", handleKeyDown);
+        document.getElementById("list").addEventListener("click", (e) => {
+          if (
+            e.target.id === "list" ||
+            e.target.classList.contains("drop-zone")
+          ) {
+            clearSelection();
+          }
+        });
+      }
+
+      function handleFile(file) {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          try {
+            const data = JSON.parse(e.target.result);
+            renderData(data);
+          } catch (err) {
+            alert("Invalid JSON file: " + err.message);
+          }
+        };
+        reader.readAsText(file);
+      }
+
+      function renderData(data) {
+        const list = document.getElementById("list");
+        list.innerHTML = "";
+        groupCounter = 0;
+
+        if (!Array.isArray(data) || data.length === 0) {
+          alert("JSON must be an array with at least one object");
+          return;
+        }
+
+        const firstObj = data[0];
+        const windows = firstObj.windows || {};
+
+        for (const [windowId, tabs] of Object.entries(windows)) {
+          const tabEntries = Object.entries(tabs);
+          const group = createGroup(`Window ${windowId}`, tabEntries.length);
+          const content = group.querySelector(".group-content");
+
+          for (const [tabId, tabInfo] of tabEntries) {
+            const item = createItem(tabInfo);
+            content.appendChild(item);
+          }
+
+          list.appendChild(group);
+        }
+
+        document.getElementById("uploadArea").style.display = "none";
+        document.getElementById("toolbar").style.display = "flex";
+        list.classList.add("visible");
+        updateDropZones();
+      }
+
+      function resetUpload() {
+        document.getElementById("list").innerHTML = "";
+        document.getElementById("list").classList.remove("visible");
+        document.getElementById("uploadArea").style.display = "block";
+        document.getElementById("toolbar").style.display = "none";
+        document.getElementById("fileInput").value = "";
+        clearSelection();
+      }
+
+      /* ---------- Selection Logic ---------- */
+
+      function handleKeyDown(e) {
+        if (e.key === "Escape") clearSelection();
+        if ((e.ctrlKey || e.metaKey) && e.key === "a") {
+          e.preventDefault();
+          selectAllRootItems();
+        }
+      }
+
+      function selectAllRootItems() {
+        const list = document.getElementById("list");
+        const rootItems = Array.from(list.children).filter(
+          (el) => el.classList.contains("item") || el.classList.contains("group")
+        );
+        clearSelection();
+        rootItems.forEach((item) => addToSelection(item));
+        if (rootItems.length > 0) lastClickedItem = rootItems[0];
+        updateSelectionUI();
+      }
+
+      function handleItemClick(e) {
+        e.stopPropagation();
+        const item = e.currentTarget;
+        const isCtrl = e.ctrlKey || e.metaKey;
+        const isShift = e.shiftKey;
+
+        if (isShift) {
+          selectedItems.forEach((i) => i.classList.remove("selected"));
+          selectedItems.clear();
+          if (lastClickedItem) selectRange(lastClickedItem, item);
+          else {
+            addToSelection(item);
+            lastClickedItem = item;
+          }
+        } else if (isCtrl) {
+          if (selectedItems.has(item)) removeFromSelection(item);
+          else addToSelection(item);
+          lastClickedItem = item;
+        } else {
+          clearSelection();
+          lastClickedItem = item;
+        }
+
+        normalizeSelectionLevels();
+        updateSelectionUI();
+      }
+
+      function addToSelection(item) {
+        selectedItems.add(item);
+        item.classList.add("selected");
+      }
+
+      function removeFromSelection(item) {
+        selectedItems.delete(item);
+        item.classList.remove("selected");
+      }
+
+      function clearSelection() {
+        selectedItems.forEach((item) => item.classList.remove("selected"));
+        selectedItems.clear();
+        lastClickedItem = null;
+        updateSelectionUI();
+      }
+
+      function selectRange(fromItem, toItem) {
+        const allItems = getAllSelectableItems();
+        const fromIndex = allItems.indexOf(fromItem);
+        const toIndex = allItems.indexOf(toItem);
+        if (fromIndex === -1 || toIndex === -1) return;
+        const start = Math.min(fromIndex, toIndex);
+        const end = Math.max(fromIndex, toIndex);
+        for (let i = start; i <= end; i++) addToSelection(allItems[i]);
+      }
+
+      function getAllSelectableItems() {
+        const items = [];
+        function traverse(container) {
+          Array.from(container.children).forEach((child) => {
+            if (child.classList.contains("item")) items.push(child);
+            else if (child.classList.contains("group")) {
+              items.push(child);
+              const content = child.querySelector(".group-content");
+              if (content) traverse(content);
+            }
+          });
+        }
+        traverse(document.getElementById("list"));
+        return items;
+      }
+
+      function getItemDepth(element) {
+        let depth = 0;
+        let parent = element.parentElement;
+        while (parent && !parent.classList.contains("list")) {
+          if (parent.classList.contains("group-content")) depth++;
+          parent = parent.parentElement;
+        }
+        return depth;
+      }
+
+      function getAncestorAtDepth(element, targetDepth) {
+        let currentDepth = getItemDepth(element);
+        let current = element;
+        while (currentDepth > targetDepth && current) {
+          const groupContent = current.closest(".group-content");
+          if (groupContent) {
+            current = groupContent.closest(".group");
+            currentDepth--;
+          } else break;
+        }
+        return current;
+      }
+
+      function normalizeSelectionLevels() {
+        if (selectedItems.size <= 1) return;
+        let minDepth = Infinity;
+        selectedItems.forEach((item) => {
+          const depth = getItemDepth(item);
+          if (depth < minDepth) minDepth = depth;
+        });
+        const newSelection = new Set();
+        selectedItems.forEach((item) => {
+          const ancestor = getAncestorAtDepth(item, minDepth);
+          if (ancestor) newSelection.add(ancestor);
+        });
+        selectedItems.forEach((item) => item.classList.remove("selected"));
+        selectedItems = newSelection;
+        selectedItems.forEach((item) => item.classList.add("selected"));
+      }
+
+      function updateSelectionUI() {
+        const count = selectedItems.size;
+        const info = document.getElementById("selectionInfo");
+        const groupBtn = document.getElementById("groupSelectedBtn");
+        const clearBtn = document.getElementById("clearSelectionBtn");
+        if (count > 0) {
+          info.textContent = `${count} item${count > 1 ? "s" : ""} selected`;
+          info.classList.add("visible");
+          clearBtn.disabled = false;
+          groupBtn.disabled = count < 2;
+        } else {
+          info.classList.remove("visible");
+          groupBtn.disabled = true;
+          clearBtn.disabled = true;
+        }
+      }
+
+      function getDraggedItemsInOrder() {
+        if (selectedItems.has(draggedElement)) {
+          const allItems = getAllSelectableItems();
+          return allItems.filter((item) => selectedItems.has(item));
+        }
+        return [draggedElement];
+      }
+
+      /* ---------- Create Elements ---------- */
+
+      function createItem(tabInfo) {
+        const item = document.createElement("div");
+        item.className = "item";
+        item.draggable = true;
+        item.dataset.type = "item";
+        item.dataset.url = tabInfo.url || "";
+
+        const favicon = tabInfo.favIconUrl
+          ? `<img class="favicon" src="${tabInfo.favIconUrl}" onerror="this.style.display='none'">`
+          : "";
+
+        item.innerHTML = `
+          <span class="drag-handle">⠿</span>
+          ${favicon}
+          <span class="item-text" title="${tabInfo.title || "Untitled"}">${tabInfo.title || "Untitled"}</span>
+          <a class="item-link" href="${tabInfo.url || "#"}" target="_blank" onclick="event.stopPropagation()">Open ↗</a>
+        `;
+
+        item.addEventListener("click", handleItemClick);
+        item.addEventListener("dragstart", handleItemDragStart);
+        item.addEventListener("dragend", handleDragEnd);
+        item.addEventListener("dragover", handleItemDragOver);
+        item.addEventListener("dragleave", handleItemDragLeave);
+        item.addEventListener("drop", handleItemDrop);
+
+        return item;
+      }
+
+      function createGroup(title, count) {
+        const group = document.createElement("div");
+        group.className = "group";
+        group.dataset.type = "group";
+        group.draggable = true;
+        groupCounter++;
+
+        group.innerHTML = `
+          <div class="group-header">
+            <span class="group-title">
+              ${title}
+              ${count !== undefined ? `<span class="tab-count">${count} tabs</span>` : ""}
+            </span>
+            <div class="group-actions">
+              <button onclick="ungroupAll(this)">Ungroup</button>
+            </div>
+          </div>
+          <div class="group-content"></div>
+        `;
+
+        const header = group.querySelector(".group-header");
+        const content = group.querySelector(".group-content");
+
+        header.addEventListener("click", (e) => {
+          e.stopPropagation();
+          handleItemClick.call(group, e);
+        });
+        header.addEventListener("mousedown", () => (group.draggable = true));
+        content.addEventListener("mousedown", () => (group.draggable = false));
+
+        group.addEventListener("dragstart", handleGroupDragStart);
+        group.addEventListener("dragend", handleDragEnd);
+
+        content.addEventListener("dragover", handleGroupDragOver);
+        content.addEventListener("dragleave", handleGroupDragLeave);
+        content.addEventListener("drop", handleGroupDrop);
+
+        return group;
+      }
+
+      /* ---------- Animations ---------- */
+
+      function triggerDropAnimation(element) {
+        element.classList.remove("dropped", "grouped");
+        void element.offsetWidth;
+        element.classList.add("dropped");
+        element.addEventListener(
+          "animationend",
+          () => element.classList.remove("dropped"),
+          { once: true }
+        );
+      }
+
+      function triggerGroupedAnimation(element) {
+        element.classList.remove("dropped", "grouped");
+        void element.offsetWidth;
+        element.classList.add("grouped");
+        element.addEventListener(
+          "animationend",
+          () => element.classList.remove("grouped"),
+          { once: true }
+        );
+      }
+
+      /* ---------- Drag Handlers ---------- */
+
+      function handleItemDragStart(e) {
+        draggedElement = this;
+        draggedItems = getDraggedItemsInOrder();
+        e.stopPropagation();
+        draggedItems.forEach((item) => item.classList.add("dragging"));
+        if (draggedItems.length > 1) {
+          this.classList.add("multi-drag");
+          this.dataset.dragCount = draggedItems.length;
+        }
+        e.dataTransfer.effectAllowed = "move";
+        document.querySelectorAll(".group").forEach((g) => (g.draggable = false));
+        setTimeout(() => {
+          document
+            .querySelectorAll(".drop-zone")
+            .forEach((zone) => zone.classList.add("active"));
+        }, 0);
+      }
+
+      function handleGroupDragStart(e) {
+        draggedElement = this;
+        draggedItems = getDraggedItemsInOrder();
+        draggedItems.forEach((item) => item.classList.add("dragging"));
+        if (draggedItems.length > 1) {
+          this.classList.add("multi-drag");
+          this.dataset.dragCount = draggedItems.length;
+        }
+        e.dataTransfer.effectAllowed = "move";
+        setTimeout(() => {
+          document
+            .querySelectorAll(".drop-zone")
+            .forEach((zone) => zone.classList.add("active"));
+        }, 0);
+      }
+
+      function handleDragEnd() {
+        this.classList.remove("dragging", "multi-drag");
+        delete this.dataset.dragCount;
+        draggedItems.forEach((item) => {
+          item.classList.remove("dragging", "multi-drag");
+          delete item.dataset.dragCount;
+        });
+        draggedElement = null;
+        draggedItems = [];
+        document.querySelectorAll(".group").forEach((g) => (g.draggable = true));
+        document
+          .querySelectorAll(".drop-zone")
+          .forEach((zone) => zone.classList.remove("active", "drag-over"));
+        document
+          .querySelectorAll(".group-content")
+          .forEach((content) => content.classList.remove("drag-over"));
+        cleanupEmptyGroups();
+        updateDropZones();
+      }
+
+      function handleItemDragOver(e) {
+        e.preventDefault();
+        if (
+          draggedElement &&
+          draggedElement !== this &&
+          !draggedItems.includes(this)
+        ) {
+          this.style.boxShadow = "0 0 0 2px #7ec8e3";
+          this.style.transform = "scale(1.02)";
+        }
+      }
+
+      function handleItemDragLeave() {
+        this.style.boxShadow = "";
+        this.style.transform = "";
+      }
+
+      function handleItemDrop(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        this.style.boxShadow = "";
+        this.style.transform = "";
+        if (!draggedElement || draggedElement === this) return;
+        if (this.contains(draggedElement)) return;
+        if (draggedItems.includes(this)) return;
+
+        const group = createGroup(`Group ${groupCounter}`);
+        const content = group.querySelector(".group-content");
+        this.parentNode.insertBefore(group, this);
+        content.appendChild(this);
+
+        draggedItems.forEach((item) => {
+          content.appendChild(item);
+          removeFromSelection(item);
+          triggerGroupedAnimation(item);
+        });
+
+        removeFromSelection(this);
+        triggerGroupedAnimation(this);
+        triggerDropAnimation(group);
+        updateDropZones();
+        updateSelectionUI();
+      }
+
+      function handleGroupDragOver(e) {
+        e.preventDefault();
+        if (!draggedElement) return;
+        this.classList.add("drag-over");
+      }
+
+      function handleGroupDragLeave(e) {
+        if (!this.contains(e.relatedTarget)) this.classList.remove("drag-over");
+      }
+
+      function handleGroupDrop(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        this.classList.remove("drag-over");
+        const content = this;
+        if (!draggedElement) return;
+        for (const item of draggedItems) {
+          if (item.contains(content)) return;
+        }
+        if (content.contains(draggedElement)) {
+          reorderWithinContainer(content, e.clientY);
+        } else {
+          draggedItems.forEach((item) => {
+            content.appendChild(item);
+            triggerDropAnimation(item);
+          });
+        }
+        updateDropZones();
+      }
+
+      /* ---------- Drop Zones ---------- */
+
+      function handleDropZoneDragOver(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        this.classList.add("drag-over");
+      }
+
+      function handleDropZoneDragLeave() {
+        this.classList.remove("drag-over");
+      }
+
+      function handleDropZoneDrop(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        this.classList.remove("drag-over");
+        if (!draggedElement) return;
+        const parent = this.parentNode;
+        for (const item of draggedItems) {
+          if (item.contains(parent)) return;
+        }
+        let insertPoint = this.nextSibling;
+        draggedItems.forEach((item) => {
+          parent.insertBefore(item, insertPoint);
+          triggerDropAnimation(item);
+        });
+        updateDropZones();
+      }
+
+      function reorderWithinContainer(container, dropY) {
+        const children = Array.from(container.children).filter(
+          (c) => !c.classList.contains("drop-zone") && !draggedItems.includes(c)
+        );
+        let insertBefore = null;
+        for (const child of children) {
+          const rect = child.getBoundingClientRect();
+          const mid = rect.top + rect.height / 2;
+          if (dropY < mid) {
+            insertBefore = child;
+            break;
+          }
+        }
+        draggedItems.forEach((item) => {
+          if (insertBefore && !item.contains(insertBefore)) {
+            container.insertBefore(item, insertBefore);
+          } else {
+            container.appendChild(item);
+          }
+          triggerDropAnimation(item);
+        });
+      }
+
+      function updateDropZones() {
+        document.querySelectorAll(".drop-zone").forEach((z) => z.remove());
+        addDropZonesToContainer(document.getElementById("list"));
+        document
+          .querySelectorAll(".group-content")
+          .forEach((c) => addDropZonesToContainer(c));
+      }
+
+      function addDropZonesToContainer(container) {
+        const children = Array.from(container.children).filter(
+          (c) => !c.classList.contains("drop-zone")
+        );
+        const firstZone = createDropZone();
+        container.insertBefore(firstZone, container.firstChild);
+        children.forEach((ch) => {
+          const zone = createDropZone();
+          ch.after(zone);
+        });
+      }
+
+      function createDropZone() {
+        const z = document.createElement("div");
+        z.className = "drop-zone";
+        z.addEventListener("dragover", handleDropZoneDragOver);
+        z.addEventListener("dragleave", handleDropZoneDragLeave);
+        z.addEventListener("drop", handleDropZoneDrop);
+        return z;
+      }
+
+      function cleanupEmptyGroups() {
+        document.querySelectorAll(".group").forEach((group) => {
+          const content = group.querySelector(".group-content");
+          const items = content.querySelectorAll(".item, .group");
+          if (items.length === 0) {
+            removeFromSelection(group);
+            group.remove();
+          }
+        });
+        updateSelectionUI();
+      }
+
+      /* ---------- Toolbar Actions ---------- */
+
+      function ungroupAll(button) {
+        const group = button.closest(".group");
+        const content = group.querySelector(".group-content");
+        const items = Array.from(content.children).filter(
+          (c) => !c.classList.contains("drop-zone")
+        );
+        items.forEach((i) => {
+          group.parentNode.insertBefore(i, group);
+          triggerDropAnimation(i);
+        });
+        removeFromSelection(group);
+        group.remove();
+        updateDropZones();
+        updateSelectionUI();
+      }
+
+      function groupSelected() {
+        if (selectedItems.size < 2) return;
+        const allItems = getAllSelectableItems();
+        const selectedInOrder = allItems.filter((item) =>
+          selectedItems.has(item)
+        );
+        if (selectedInOrder.length < 2) return;
+        const firstItem = selectedInOrder[0];
+        const group = createGroup(`Group ${groupCounter}`);
+        const content = group.querySelector(".group-content");
+        firstItem.parentNode.insertBefore(group, firstItem);
+        selectedInOrder.forEach((item) => {
+          content.appendChild(item);
+          removeFromSelection(item);
+          triggerGroupedAnimation(item);
+        });
+        triggerDropAnimation(group);
+        clearSelection();
+        updateDropZones();
+      }
+
+      init();
+    </script>
+  </body>
+</html>

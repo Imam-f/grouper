@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Grouped List with Drag & Drop</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div class="container">
+      <h1>📦 Grouped List</h1>
+      <p class="instructions">
+        <strong>Drag:</strong> Reorder & group •
+        <strong>Ctrl+Click:</strong> Toggle select •
+        <strong>Shift+Click:</strong> Range select •
+        <strong>Click:</strong> Deselect all •
+        <strong>Esc:</strong> Clear selection
+      </p>
+
+      <div class="toolbar">
+        <button onclick="addItem()">+ Add Item</button>
+        <button class="secondary" onclick="addGroup()">+ Add Group</button>
+        <button class="secondary" onclick="groupSelected()" id="groupSelectedBtn" disabled>
+          Group Selected
+        </button>
+        <button class="secondary" onclick="clearSelection()" id="clearSelectionBtn" disabled>
+          Clear Selection
+        </button>
+      </div>
+
+      <div class="list" id="list"></div>
+    </div>
+
+    <div class="selection-info" id="selectionInfo"></div>
+
+    <script src="script.js"></script>
+  </body>
+</html>
